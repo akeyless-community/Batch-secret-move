@@ -51,28 +51,39 @@ except: pass
 
 # List secrets with version counts: <item_name>\t<last_version>
 list_secrets() {
-    python3 -c "
-import json, subprocess
+    python3 - "$1" <<'PY'
+import json, subprocess, sys
+
 def ls(p):
-    r = subprocess.run(['akeyless','list-items','--path',p,'--minimal-view','true','--auto-pagination','enabled','--json'], capture_output=True, text=True)
-    try: d = json.loads(r.stdout)
-    except: return
-    for i in d.get('items',[]):
-        if i.get('item_type')=='STATIC_SECRET': print(i['item_name'] + '\t' + str(i.get('last_version',1)))
-    for f in d.get('folders',[]): ls(f.rstrip('/'))
-ls('$1')
-"
+    r = subprocess.run(
+        ['akeyless', 'list-items', '--path', p, '--minimal-view', 'true', '--auto-pagination', 'enabled', '--json'],
+        capture_output=True,
+        text=True,
+    )
+    try:
+        d = json.loads(r.stdout)
+    except Exception:
+        return
+    for i in d.get('items', []):
+        if i.get('item_type') == 'STATIC_SECRET':
+            print(i['item_name'] + '\t' + str(i.get('last_version', 1)))
+    for f in d.get('folders', []):
+        ls(f.rstrip('/'))
+
+ls(sys.argv[1])
+PY
 }
 
 # Check if a path has any items or subfolders
 path_has_content() {
     local result
     result=$(akeyless list-items --path "$1" --minimal-view true --json 2>/dev/null) || return 1
-    python3 -c "
+    printf '%s' "$result" | python3 - <<'PY' 2>/dev/null
 import json, sys
-d = json.loads('''$result''')
+
+d = json.load(sys.stdin)
 sys.exit(0 if d.get('items') or d.get('folders') else 1)
-" 2>/dev/null
+PY
 }
 
 # Migrate a single secret with all versions preserved
